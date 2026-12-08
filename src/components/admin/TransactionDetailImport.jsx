@@ -100,7 +100,8 @@ export default function TransactionDetailImport() {
         <p className="font-display text-lg">Transaction Detail — {plainLabel(period)}</p>
         <p className="mt-1 text-sm text-stone-600">
           Attach the QuickBooks <span className="font-medium">Transaction Report</span> (exported to Excel) to this report as drill-down detail.
-          The report figures stay exactly as the BVA has them; differences are shown as warnings and never block publishing.
+          Export it with the dates set to <span className="font-medium">January 1 through this report&apos;s cutoff</span>: the drill-down is year to date, so a single month is not enough.
+          Any report title is accepted. The report figures stay exactly as the BVA has them; differences are shown as warnings and never block publishing.
         </p>
         {di && (
           <p className="mt-3 text-sm text-stone-700" data-testid="detail-attached">

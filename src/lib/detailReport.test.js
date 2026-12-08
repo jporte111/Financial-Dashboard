@@ -127,6 +127,35 @@ describe('cutoff, signs and mapping', () => {
   });
 });
 
+describe('the report title and its period are read loosely', () => {
+  const titled = (title, period) => {
+    const m = fresh();
+    m.rows.find((x) => x.r === 1).A = title;
+    m.rows.find((x) => x.r === 2).A = period;
+    return readDetailReport(m);
+  };
+  it('a report saved under another name is accepted (the layout proves the file)', () => {
+    const read = titled('Expenses for Sonia (Detail)', 'January-December, 9102');
+    expect(read.errors).toEqual([]);
+    expect(read.meta.title).toBe('Expenses for Sonia (Detail)');
+    expect(validateDetailReport(read).ok).toBe(true);
+  });
+  it('only a missing title is refused', () => {
+    expect(titled('', 'January-December, 9102').errors.join(' ')).toMatch(/title/i);
+  });
+  it('reads the period in each shape QuickBooks prints it', () => {
+    expect(titled('Transaction Report', 'January 1 - November 30, 9102').meta).toMatchObject({ year: 9102, startMonth: 1, endMonth: 11, startsJanuary: true });
+    expect(titled('Transaction Report', 'January-December, 9102').meta).toMatchObject({ startMonth: 1, endMonth: 12, startsJanuary: true });
+    expect(titled('Transaction Report', 'November 1-30, 9102').meta).toMatchObject({ year: 9102, startMonth: 11, endMonth: 11 });
+    expect(titled('Transaction Report', 'November 9102').meta).toMatchObject({ year: 9102, startMonth: 11, endMonth: 11, startsJanuary: false });
+  });
+  it('a single month is refused, and the message says which dates to export', () => {
+    const built = buildDetailRows(titled('Transaction Report', 'November 9102'), { cutoff: '9102-11-30', year: 9102 }, new Map());
+    expect(built.issues.join(' ')).toMatch(/year to date/);
+    expect(built.issues.join(' ')).toMatch(/January 1 to 9102-11-30/);
+  });
+});
+
 describe('reconciliation and what the client sees', () => {
   const m = fresh({ scale: 2 });
   const read = readDetailReport(m);

@@ -81,27 +81,53 @@ export function clientTree(p: string): string[] {
 // The browser parser (src/lib/detailWorkbook.js) turns the Excel sheet into
 //   { rows: [{ r, A, B, C, D, E, F, G, H, I, J }], formulas: { [r]: number[] } }
 // (cell values as stored; formulas = the rows a column-I formula adds up).
+// The period line above the column headings. QuickBooks prints it in more than
+// one shape, so all of these are read:
+//   "January 1 - November 30, 2026"   (a date range)
+//   "January-December, 2026"          (month range, no days)
+//   "November 1-30, 2026"             (days within one month)
+//   "November 2026"                   (one month only)
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const monthOf = (w: any) => { const i = MONTHS.indexOf(String(w || '').slice(0, 3).toLowerCase()); return i < 0 ? null : i + 1; };
+export function readPeriod(text: any) {
+  const t = normSegment(text);
+  if (!t) return null;
+  let m = t.match(/^([A-Za-z]+)(?:\s+\d{1,2})?\s*-\s*([A-Za-z]+)(?:\s+\d{1,2})?,\s*(\d{4})$/);
+  if (m && monthOf(m[1]) && monthOf(m[2])) return { year: Number(m[3]), startMonth: monthOf(m[1]), endMonth: monthOf(m[2]) };
+  m = t.match(/^([A-Za-z]+)\s+\d{1,2}\s*-\s*\d{1,2},\s*(\d{4})$/);
+  if (m && monthOf(m[1])) return { year: Number(m[2]), startMonth: monthOf(m[1]), endMonth: monthOf(m[1]) };
+  m = t.match(/^([A-Za-z]+)\s+(\d{4})$/);
+  if (m && monthOf(m[1])) return { year: Number(m[2]), startMonth: monthOf(m[1]), endMonth: monthOf(m[1]) };
+  return null;
+}
+
 export function readDetailReport(model: any) {
   const errors: string[] = [];
   const rows = Array.isArray(model?.rows) ? model.rows : [];
   const byR = new Map(rows.map((x: any) => [x.r, x]));
+  // The first row holds the report's own title. QuickBooks writes "Transaction
+  // Report", but a report saved under another name ("Expenses for Sonia
+  // (Detail)") is accepted just the same: the layout checks below are what
+  // prove the file, not its title.
   const title = normSegment(rows.find((x: any) => x.r === 1)?.A);
   const periodText = normSegment(rows.find((x: any) => x.r === 2)?.A);
-  if (title !== 'Transaction Report') errors.push(`The first row should read "Transaction Report" (found "${title || 'nothing'}"). Export the QuickBooks Transaction Report to Excel.`);
+  if (!title) errors.push('The first row should hold the report title (for example "Transaction Report").');
   const header = rows.find((x: any) => normSegment(x.B) === DETAIL_HEADERS[0]);
   if (!header) errors.push('The column headings (Transaction date … Balance) were not found.');
   else {
     const got = ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'].map((k) => normSegment(header[k]));
     if (got.join('|') !== DETAIL_HEADERS.join('|')) errors.push(`The columns are not the expected ones: ${got.join(', ')}.`);
   }
-  const pm = periodText.match(/^([A-Za-z]+)(?:\s+\d{1,2})?\s*-\s*([A-Za-z]+)(?:\s+\d{1,2})?,\s*(\d{4})$/);
-  if (!pm) errors.push(`The report period "${periodText || 'missing'}" could not be read.`);
+  const pm = readPeriod(periodText);
+  if (!pm) errors.push(`The report period "${periodText || 'missing'}" could not be read. It should read like "January 1 - November 30, 2026".`);
   const footerRow = [...rows].reverse().find((x: any) => /^(Cash|Accrual) Basis/i.test(normSegment(x.A)));
   const footer = normSegment(footerRow?.A);
   const meta = {
     title, period: periodText,
-    year: pm ? Number(pm[3]) : null,
-    startsJanuary: pm ? /^jan/i.test(pm[1]) : false,
+    year: pm ? pm.year : null,
+    startMonth: pm ? pm.startMonth : null,
+    endMonth: pm ? pm.endMonth : null,
+    startsJanuary: pm ? pm.startMonth === 1 : false,
     basis: (footer.match(/^(Cash|Accrual) Basis/i) || [])[0] || null,
     run_at: footer.replace(/^(Cash|Accrual) Basis\s*/i, '') || null,
   };
@@ -198,7 +224,13 @@ export function validateDetailReport(read: any) {
 export function buildDetailRows(read: any, { cutoff, year }: { cutoff: string; year: number }, confirmed: Map<string, string> = new Map()) {
   const issues: string[] = [];
   if (read.meta.year !== Number(year)) issues.push(`The report is for ${read.meta.year ?? 'an unknown year'}, but this report version is for ${year}.`);
-  if (!read.meta.startsJanuary) issues.push(`The report must start on January 1 (it covers "${read.meta.period}") so year-to-date detail is complete.`);
+  // The drill-down lists year-to-date transactions, so a report that covers
+  // only part of the year cannot supply it: the missing months would read as
+  // "no transactions" and every line would show as differing.
+  if (!read.meta.startsJanuary) {
+    const through = /^\d{4}-\d{2}-\d{2}$/.test(String(cutoff || '')) ? ` to ${cutoff}` : ' to this report\'s cutoff date';
+    issues.push(`This report covers ${read.meta.period || 'only part of the year'}, but the drill-down is year to date. Export it from January 1${through} and attach that file.`);
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(cutoff || ''))) issues.push('This report version has no confirmed cutoff date.');
   const through: any[] = [];
   let after = 0, afterCents = 0;
