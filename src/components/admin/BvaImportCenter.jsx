@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
 import { parseBvaWorkbook } from '@/lib/bvaParser';
 import { validateBva } from '@/lib/bvaValidation';
@@ -60,6 +61,7 @@ export default function BvaImportCenter() {
       // the import itself succeeded; a page reload shows it
     }
   };
+  const [params, setParams] = useSearchParams();
   const [file, setFile] = useState(null);
   const [parsed, setParsed] = useState(null);
   const [confirm, setConfirm] = useState({ month: '', year: '', cutoffDate: '' });
@@ -547,6 +549,16 @@ export default function BvaImportCenter() {
   const SECTION_LABEL = { cash: 'Cash', distributions: 'Distributions', income: 'Income', expenseSummary: 'Expense groups', detail: 'Watch list (DETAIL)', transfers: 'Recurring transfers' };
   const sectionCount = { cash: R?.cash.accounts.length, distributions: R?.distributions.entities.length, income: R?.income.categories.length, expenseSummary: R?.expenses.groups.length, detail: R?.detail.categories.length, transfers: R?.transfers.items.length };
   const unmappedDetail = R ? R.detail.categories.filter((c) => (c.group || 'unassigned') === 'unassigned').length : null;
+  // A workbook with none of the six BVA sections is not a monthly BVA workbook
+  // at all -- most often the QuickBooks Transaction Report, which belongs on the
+  // Transaction Detail tab. Say so plainly instead of showing empty panels.
+  const notBva = !!parsed && ['cash', 'distributions', 'income', 'expenseSummary', 'detail', 'transfers']
+    .every((k) => (parsed.sections?.[k]?.status || 'absent') === 'absent');
+  const openDetailTab = () => {
+    const next = new URLSearchParams(params);
+    next.set('import', 'detail');
+    setParams(next);
+  };
 
   return (
     <div className="space-y-5">
@@ -569,6 +581,21 @@ export default function BvaImportCenter() {
           onChange={(e) => e.target.files[0] && onFile(e.target.files[0])}
         />
         {file && <p className="mt-2 text-xs text-stone-500">Selected: {file.name}</p>}
+
+        {notBva && (
+          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm" data-testid="not-bva-workbook">
+            <p className="font-medium text-stone-800">This file is not a monthly BVA workbook.</p>
+            <p className="mt-1 text-stone-700">
+              None of the BVA sections were found in it (Cash, Income, Expense groups, Watch list).
+              It reads as {parsed.meta.titleText ? `“${parsed.meta.titleText}”` : 'a QuickBooks transaction report'}, which is the drill-down
+              detail, not the monthly budget report. Attach it on the <span className="font-medium">Transaction Detail</span> tab instead;
+              this screen needs the BVA Excel report.
+            </p>
+            <button type="button" className="mt-3 rounded-full border border-stone-300 bg-white px-4 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-100" onClick={openDetailTab}>
+              Open Transaction Detail
+            </button>
+          </div>
+        )}
 
         {drafts.length > 0 && (
           <details className="mt-4 text-xs text-stone-500" data-testid="advanced-open-draft">
@@ -594,7 +621,7 @@ export default function BvaImportCenter() {
           </details>
         )}
 
-        {parsed && (
+        {parsed && !notBva && (
           <>
             <div className="mt-5 grid gap-4 sm:grid-cols-3">
               <div>
@@ -691,7 +718,7 @@ export default function BvaImportCenter() {
         )}
       </div>
 
-      {parsed && validation && (
+      {parsed && !notBva && validation && (
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-2xl border border-stone-200 bg-white p-6">
             <p className="text-xs uppercase tracking-[0.14em] text-stone-500">Extracted &amp; independently validated</p>
@@ -788,7 +815,7 @@ export default function BvaImportCenter() {
         </div>
       )}
 
-      {parsed && validation && (
+      {parsed && !notBva && validation && (
         <BvaCorrectionsPanel
           validation={validation}
           parsed={parsed}
@@ -803,7 +830,7 @@ export default function BvaImportCenter() {
         />
       )}
 
-      {parsed && (
+      {parsed && !notBva && (
         <div className="flex flex-wrap items-center gap-3">
           <Button className="rounded-full" disabled={busy || !confirm.month || !confirm.year || !confirm.cutoffDate || !!duplicate || intent?.mode === 'blocked'} onClick={apply}>
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
