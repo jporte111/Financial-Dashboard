@@ -46,11 +46,12 @@ describe('client drill-down with attached detail', () => {
     expect(screen.queryByText('ZZ Shop')).toBeNull(); // February row hidden in "this month"
     expect(screen.getByText('ZZ Florist')).toBeTruthy();
   });
-  it('a watch-list line that does not reconcile: no rows, only the note', async () => {
-    h.answer = { period_id: 'p1', category: '6550 ZZ MEDICAL', detail_available: true, transactions: [], note: 'Transaction detail isn\'t shown for this category in this report: the transaction ledger and the report figure don\'t match. The report figure is the one used on this dashboard.' };
+  it('a watch-list line that does not reconcile: its rows are listed with the neutral note', async () => {
+    h.answer = { period_id: 'p1', category: '6550 ZZ MEDICAL', detail_available: true, data_month: '9102-06', note: 'The listed transactions total $30.00; the report shows $52.00. The report figure is the one used on this dashboard.',
+      transactions: [{ date: '9102-05-04', payee: 'ZZ Clinic', amount: 30, account: 'ZZ Doctor Visits' }] };
     open();
-    expect((await screen.findByTestId('drilldown-note')).textContent).toMatch(/isn't shown for this category/);
-    expect(screen.queryByTestId('drilldown-rows')).toBeNull();
+    expect((await screen.findByTestId('drilldown-note')).textContent).toMatch(/The report figure is the one used on this dashboard/);
+    expect(screen.getByText('ZZ Clinic')).toBeTruthy();
   });
   it('no attached detail: the unchanged message', async () => {
     h.answer = { period_id: 'p1', category: 'VARIABLE', detail_available: false, transactions: [] };

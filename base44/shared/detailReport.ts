@@ -327,9 +327,11 @@ export function rowsForLine(rows: any[], entry: any) {
   return rows.filter((r) => inLine(r, entry));
 }
 
-// What a client may see for one line (decisions B and C, 2026-10-17):
-//   group line: the confirmed rows, with a neutral note when the totals differ;
-//   watch line: rows only when it reconciles; otherwise no rows, a neutral note.
+// What a client may see for one line: the confirmed rows, with a neutral note
+// when they don't add up to the report figure (the report figure is always the
+// one used on the dashboard). A watch-list line used to show no rows at all
+// when it did not reconcile; the owner asked for its transactions to be shown
+// (2026-12-14), so group and watch lines now behave the same way.
 export const PUBLIC_DETAIL_FIELDS = ['date', 'payee', 'amount', 'account', 'tree'];
 export function clientDetail(rows: any[], entry: any) {
   if (!entry) return { transactions: [], note: null, listed_total: null };
@@ -337,9 +339,6 @@ export function clientDetail(rows: any[], entry: any) {
   const listedCents = listed.reduce((s, r) => s + r.a, 0);
   const asClient = listed.map((r) => ({ date: r.d, payee: r.py || '', amount: r.a / 100, account: r.ac || '', tree: clientTree(r.p) }));
   const matches = entry.status === 'reconciled' && listedCents === entry.bva_total;
-  if (entry.kind === 'watch' && !matches) {
-    return { transactions: [], listed_total: null, note: 'Transaction detail isn\'t shown for this category in this report: the transaction ledger and the report figure don\'t match. The report figure is the one used on this dashboard.' };
-  }
   const note = matches
     ? `Listed transactions total ${fmt(listedCents)}, matching the report.`
     : entry.bva_total == null

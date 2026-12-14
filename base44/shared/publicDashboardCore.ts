@@ -257,7 +257,8 @@ const reply = (status, body) => ({ status, body });
 // (this updates the Phase 5a rule that kept detail to signed-in users). Rows
 // come only from the version's attached detail (TransactionDetailChunk) --
 // never from legacy Transaction records -- and only for accounts confirmed in
-// a cost group; a watch-list line that does not reconcile shows no rows.
+// a cost group; when the listed rows don't add up to the report figure they are
+// still shown, with a neutral note that the report figure is the one used.
 export const PUBLIC_TRANSACTION_FIELDS: string[] = ['date', 'payee', 'amount', 'account', 'tree'];
 // Never client-visible, whatever is approved later.
 export const NEVER_CLIENT_TRANSACTION_FIELDS = [

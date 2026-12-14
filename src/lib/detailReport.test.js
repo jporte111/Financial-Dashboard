@@ -203,10 +203,10 @@ describe('reconciliation and what the client sees', () => {
     expect(c.note).toMatch(/^The listed transactions total .*; the report shows .*\. The report figure is the one used on this dashboard\.$/);
     expect(c.transactions.some((t) => t.account.includes('ZZ Person'))).toBe(false); // unconfirmed: internal
   });
-  it('client: a watch line that does not reconcile shows no rows, only the note', () => {
+  it('client: a watch line that does not reconcile still shows its rows, with the neutral note', () => {
     const c = clientDetail(rows, e('watch:w2'));
-    expect(c.transactions).toEqual([]);
-    expect(c.note).toMatch(/isn't shown for this category/);
+    expect(c.transactions.length).toBeGreaterThan(0);
+    expect(c.note).toMatch(/^The listed transactions total .*; the report shows .*\. The report figure is the one used on this dashboard\.$/);
   });
   it('client: a reconciled group with withheld (unconfirmed) rows does not claim to match', () => {
     const fixed = clientDetail(rows, e('group:fixed'));
